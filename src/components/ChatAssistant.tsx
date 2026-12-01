@@ -135,26 +135,82 @@ export function ChatAssistant({
         catatanUnik: spot.catatanUnik,
       }));
 
+      const requestBody = {
+        message: trimmed,
+        sessionId,
+        spots: compactSpots,
+      };
+
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          message: trimmed,
-          sessionId,
-          spots: compactSpots,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
-      const data = (await response.json()) as {
-        reply?: string;
-        error?: string;
-      };
+      const contentType = response.headers.get('content-type') || '';
+      let data: { reply?: string; error?: string } | null = null;
 
-      if (!response.ok || !data.reply) {
+      if (contentType.includes('application/json')) {
+        data = (await response.json()) as { reply?: string; error?: string };
+      }
+
+      const isMissingApiRoute =
+        response.status === 404 ||
+        response.status === 405 ||
+        (response.ok && contentType.includes('text/html'));
+
+      if (!data && isMissingApiRoute) {
+        const directResponse = await fetch(
+          'https://automation-n8n.ayt7rd.easypanel.host/webhook/fc91e1ec-1d8f-4097-831b-80863ec97d5f',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json, text/plain;q=0.9, */*;q=0.8',
+            },
+            body: JSON.stringify({
+              chatInput: trimmed,
+              message: trimmed,
+              text: trimmed,
+              sessionId,
+              source: 'Local Sports Hub',
+              timestamp: new Date().toISOString(),
+              spots: compactSpots,
+            }),
+          },
+        );
+
+        const directRaw = await directResponse.text();
+        if (directResponse.ok && directRaw.trim()) {
+          let extractedReply = directRaw.trim();
+          try {
+            const parsed = JSON.parse(directRaw) as unknown;
+            const firstItem = Array.isArray(parsed) ? parsed[0] : parsed;
+            if (firstItem && typeof firstItem === 'object') {
+              const record = firstItem as Record<string, unknown>;
+              const candidate =
+                record.output ??
+                record.reply ??
+                record.response ??
+                record.text ??
+                record.message ??
+                record.answer;
+              if (typeof candidate === 'string' && candidate.trim()) {
+                extractedReply = candidate.trim();
+              }
+            }
+          } catch {
+            // Keep plain text response
+          }
+          data = { reply: extractedReply };
+        }
+      }
+
+      if (!data || !data.reply) {
         const errorText =
-          data.error || 'Terjadi kendala saat menerima balasan dari asisten.';
+          data?.error || 'Terjadi kendala saat menerima balasan dari asisten.';
         setMessages((prev) => [
           ...prev,
           {
