@@ -1,0 +1,6 @@
+{
+  "name": "Local Sports Hub",
+  "description": "Direktori praktis tempat olahraga pilihan di sekitar kita dengan informasi lokasi, tarif, fasilitas, dan jadwal ramai.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
